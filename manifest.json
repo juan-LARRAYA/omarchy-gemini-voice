@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "juanlarraya.gemini-voice",
+  "name": "Gemini Voice",
+  "version": "1.0.0",
+  "author": "Juan Cruz Larraya",
+  "description": "Real-time Gemini 4 Live voice assistant for Omarchy (Hyprland) with direct PipeWire audio, music playback, Herdr agent control, and Codex background tasks.",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Gemini Voice",
+    "description": "Live Gemini 4 voice assistant indicator and controls",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "centerBegin"
+  }
+}

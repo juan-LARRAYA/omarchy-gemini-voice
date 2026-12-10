@@ -1,0 +1,85 @@
+# Omarchy Gemini Voice
+
+Real-time **Gemini 4 Live** (`models/gemini-4-live`) voice assistant plugin for **Omarchy (Hyprland + Quickshell)**.
+
+## Features
+
+- **Native Omarchy bar widget** (`BarWidget.qml` + `PopupCard`) with live i18n (`en` / `es`), theme integration, Start/Stop and Mute/Unmute controls, and live transcript display.
+- **Clean PipeWire audio** — uses native independent PipeWire mic and speaker clocks (avoiding USB-mic/HDMI clock-slaving XRUNs), an 85 Hz DC-blocking high-pass filter on capture, contiguous 24 kHz playback (`--latency 180ms`), and a digital echo gate with barge-in and stop words.
+- **Hyprland (Omarchy Lua) control** — switch/move local workspaces `1..10`, list/focus/close/fullscreen/float windows, launch installed GUI apps, open public `http(s)` URLs, capture live screenshots (`grim`), clipboard, volume, mute, brightness, night light, themes, and screen lock.
+- **Direct music playback** — search & play music via `yt-dlp` + headless `mpv` IPC (with playlist queue and `playerctl` MPRIS fallback).
+- **Herdr integration** — list open agent chats and live statuses (`working`/`idle`/`done`/`blocked`), read recent terminal output, prompt existing agents, launch new agents (`agy`, `claude`, `codex`, `opencode`, etc.), focus, rename, send keys (`ctrl+c`), or close tabs.
+- **Opt-in power tools** — optionally enable bash execution (`allowShell`), Wayland keyboard injection (`allowKeyboard`), and a sandboxed Codex background worker (`allowWorker`).
+
+## Install
+
+```bash
+omarchy plugin add https://github.com/juan-LARRAYA/omarchy-gemini-voice.git --enable
+omarchy bar put juanlarraya.gemini-voice --section centerBegin
+```
+
+Then run the setup helper (stores your Gemini API key with `chmod 600`, writes `~/.config/omarchy-gemini-voice/config.json`, checks dependencies, and binds `Super+Shift+V`):
+
+```bash
+~/.config/omarchy/plugins/juanlarraya.gemini-voice/setup --bind-hotkey
+```
+
+To also opt in to shell commands, keyboard typing, or the background Codex worker:
+
+```bash
+~/.config/omarchy/plugins/juanlarraya.gemini-voice/setup --bind-hotkey --language es --enable-shell --enable-worker --enable-keyboard
+```
+
+### Dependencies
+
+- **Required:** `node` (22+), `pipewire` (`pw-record`, `pw-play`), `hyprctl` (Omarchy Hyprland)
+- **Optional (for extra tools):** `mpv`, `yt-dlp`, `playerctl`, `grim`, `ffmpeg`, `wtype`, `wl-clipboard`, `herdr`, `codex`
+
+## Configuration (`~/.config/omarchy-gemini-voice/config.json`)
+
+```json
+{
+  "language": "auto",
+  "voiceName": "Aoede",
+  "model": "models/gemini-4-live",
+  "defaultAgent": "agy",
+  "allowHerdr": true,
+  "allowShell": false,
+  "allowWorker": false,
+  "allowKeyboard": false,
+  "allowLocalUrls": false,
+  "workerUnsafeBypassSandbox": false,
+  "logTranscripts": false
+}
+```
+
+- **API key:** stored at `~/.config/omarchy-gemini-voice/gemini-key` (`chmod 600`) or `GEMINI_API_KEY` env var.
+- **Language:** `"auto"` (matches your spoken language), `"es"`, or `"en"`.
+- **Safe defaults:** `allowShell`, `allowWorker`, `allowKeyboard`, `allowLocalUrls`, `workerUnsafeBypassSandbox`, and `logTranscripts` are all **off by default**.
+
+## Usage
+
+- **Toggle:** `Super+Shift+V` or left-click the mic icon in the bar.
+- **Details / Mute:** right-click the bar icon to open the card (transcript, active tool, Start/Stop, Mute/Unmute).
+- **CLI:**
+  ```bash
+  node ~/.config/omarchy/plugins/juanlarraya.gemini-voice/bin/omarchy-gemini-voice.mjs toggle|start|stop|mute|status
+  ```
+
+## Privacy & Security
+
+- **Cloud streaming:** while active, live microphone audio (16 kHz PCM) and on-demand screenshots (`take_screenshot`) are streamed over TLS (`wss://`) to Google's Gemini Live API (`generativelanguage.googleapis.com`). Transcripts are cleared from runtime state on stop and are not written to log files unless `logTranscripts: true` is explicitly set.
+- **Credential isolation:** API keys are stored locally (`0600`), removed from child process environments (`safeChildEnv`), and redacted from logs and uncaught error handlers.
+- **Safe defaults & containment:** `launch_app` only launches installed GUI desktop applications (never CLI interpreters or arbitrary arguments). `allowShell`, `allowKeyboard`, and `allowWorker` are disabled by default; when `allowWorker` is enabled, Codex runs sandboxed (`--full-auto`) unless `workerUnsafeBypassSandbox: true` is explicitly configured. Note that `control_herdr` can interact with open coding agents in Herdr.
+- **Injection & SSRF defenses:** strict validation on Hyprland hex addresses, Herdr IDs, theme names, `yt-dlp` arguments (`--`), and public-only `http(s)` URLs (blocking `file://`, `javascript:`, loopback, and private/link-local IPs). All tool outputs are wrapped with per-call random nonces as untrusted data.
+- **Runtime files:** state, PID, lockfile, log, and `mpv` IPC socket live inside private `0700` `$XDG_RUNTIME_DIR` with `0600` permissions and `O_NOFOLLOW`.
+
+## Tests
+
+```bash
+node tests/test.mjs
+```
+
+## License
+
+MIT
