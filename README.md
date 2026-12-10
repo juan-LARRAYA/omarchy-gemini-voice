@@ -1,6 +1,10 @@
 # Omarchy Gemini Voice
 
+![Omarchy Gemini Voice preview](preview.png)
+
 Real-time **Gemini 4 Live** (`models/gemini-4-live`) voice assistant plugin for **Omarchy (Hyprland + Quickshell)**.
+
+> **Bring your own API key:** no credentials are included in this repository. Each user generates their own Gemini API key at [Google AI Studio](https://aistudio.google.com/apikey) and saves it locally (`chmod 600`) during setup.
 
 ## Features
 

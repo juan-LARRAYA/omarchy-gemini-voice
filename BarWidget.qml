@@ -175,6 +175,22 @@ BarWidget {
       width: parent.width
       spacing: Style.space(8)
 
+      Rectangle {
+        width: parent.width
+        height: Style.space(108)
+        radius: Style.space(8)
+        clip: true
+        color: "transparent"
+
+        Image {
+          anchors.fill: parent
+          source: Qt.resolvedUrl("preview.png")
+          fillMode: Image.PreserveAspectCrop
+          asynchronous: true
+          smooth: true
+        }
+      }
+
       Text {
         textFormat: Text.PlainText
         text: strings.t("card.title").arg(root.phaseLabel)
