@@ -39,6 +39,19 @@ To also opt in to shell commands, keyboard typing, or the background Codex worke
 - **Required:** `node` (22+), `pipewire` (`pw-record`, `pw-play`), `hyprctl` (Omarchy Hyprland)
 - **Optional (for extra tools):** `mpv`, `yt-dlp`, `playerctl`, `grim`, `ffmpeg`, `wtype`, `wl-clipboard`, `herdr`, `codex`
 
+## Uninstall
+
+```bash
+node ~/.config/omarchy/plugins/juanlarraya.gemini-voice/bin/omarchy-gemini-voice.mjs stop
+omarchy plugin remove juanlarraya.gemini-voice --yes
+```
+
+If you used `--bind-hotkey`, delete the two `Gemini Voice` lines that setup appended to `~/.config/hypr/bindings.lua` (a backup of the original is at `~/.config/hypr/bindings.lua.bak-gemini-voice`) and run `hyprctl reload`. To also delete your API key and settings:
+
+```bash
+rm -rf ~/.config/omarchy-gemini-voice
+```
+
 ## Configuration (`~/.config/omarchy-gemini-voice/config.json`)
 
 ```json
@@ -86,7 +99,7 @@ node tests/test.mjs
 
 ## Contributing
 
-Contributions are welcome — bug reports, new voice tools, translations and fixes. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the dev setup, project layout and how to add a tool, then [open an issue](https://github.com/juan-LARRAYA/omarchy-gemini-voice/issues/new/choose) or a pull request. Security problems go through [SECURITY.md](SECURITY.md).
+Contributions are welcome — bug reports, new voice tools, translations and fixes. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the dev setup, project layout and how to add a tool, then [open an issue](https://github.com/juan-LARRAYA/omarchy-gemini-voice/issues/new/choose) or a pull request. Security problems go through [SECURITY.md](SECURITY.md). Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
