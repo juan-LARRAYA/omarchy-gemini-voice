@@ -1,0 +1,5 @@
+# Demo media is stored with Git LFS. The root preview.png stays a normal blob
+# because the Omarchy plugin marketplace reads it straight from the tree.
+docs/*.mp4 filter=lfs diff=lfs merge=lfs -text
+docs/*.gif filter=lfs diff=lfs merge=lfs -text
+docs/*.png filter=lfs diff=lfs merge=lfs -text

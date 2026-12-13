@@ -6,6 +6,12 @@ Real-time **Gemini 4 Live** (`models/gemini-4-live`) voice assistant plugin for 
 
 > **Bring your own API key:** no credentials are included in this repository. Each user generates their own Gemini API key at [Google AI Studio](https://aistudio.google.com/apikey) and saves it locally (`chmod 600`) during setup.
 
+## Demo
+
+![Gemini Voice demo: switching workspaces, playing music, checking Herdr agents, volume and night light in Spanish, and describing a screenshot](docs/demo.gif)
+
+[Full-resolution video (MP4, 48 s)](docs/demo.mp4) · _Illustrated walkthrough: the desktop is recreated for the video ([source](docs/demo-source.html)); the spoken requests and tool names are the real ones the plugin handles._
+
 ## Features
 
 - **Native Omarchy bar widget** (`BarWidget.qml` + `PopupCard`) with live i18n (`en` / `es`), theme integration, Start/Stop and Mute/Unmute controls, and live transcript display.
