@@ -1,0 +1,45 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you say or click, what did you expect and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Press Super+Shift+V
+        2. Say "..."
+        3. ...
+  - type: input
+    id: omarchy
+    attributes:
+      label: Omarchy version
+      description: Output of `omarchy version`
+    validations:
+      required: true
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin commit
+      description: "`git -C ~/.config/omarchy/plugins/juanlarraya.gemini-voice rev-parse --short HEAD`"
+  - type: input
+    id: audio
+    attributes:
+      label: Microphone and speakers
+      description: e.g. USB mic + HDMI monitor, laptop built-in, Bluetooth headset
+  - type: textarea
+    id: logs
+    attributes:
+      label: Status and log
+      description: |
+        Output of `node ~/.config/omarchy/plugins/juanlarraya.gemini-voice/bin/omarchy-gemini-voice.mjs status`
+        and the last lines of `$XDG_RUNTIME_DIR/omarchy-gemini-voice/*.log`.
+        **Remove anything private.** API keys are redacted automatically, but check anyway.
+      render: shell

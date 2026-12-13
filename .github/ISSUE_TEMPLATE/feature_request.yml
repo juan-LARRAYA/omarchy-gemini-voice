@@ -1,0 +1,31 @@
+name: Feature or new voice tool
+description: Suggest an improvement or something new the assistant should be able to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: For a voice tool, write what you would say and what should happen on the desktop.
+      placeholder: '"Open the last screenshot in the image viewer" → opens it with imv'
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it useful?
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Does it need new permissions?
+      description: Tools that run commands, type keys or reach local networks must stay behind an off-by-default flag.
+      options:
+        - No, read-only or safe action
+        - Yes, it should be opt-in
+        - Not sure
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I'd like to implement this myself

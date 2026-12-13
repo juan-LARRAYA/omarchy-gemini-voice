@@ -84,6 +84,10 @@ To also opt in to shell commands, keyboard typing, or the background Codex worke
 node tests/test.mjs
 ```
 
+## Contributing
+
+Contributions are welcome — bug reports, new voice tools, translations and fixes. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the dev setup, project layout and how to add a tool, then [open an issue](https://github.com/juan-LARRAYA/omarchy-gemini-voice/issues/new/choose) or a pull request. Security problems go through [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT
