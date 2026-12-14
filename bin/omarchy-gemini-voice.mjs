@@ -216,6 +216,31 @@ export function hydrateEnvironment() {
 }
 hydrateEnvironment();
 
+// Speech recognition rarely spells a theme exactly ("cappuccino latte").
+export function matchTheme(spoken, installed) {
+  const key = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const want = key(spoken);
+  if (!want) return null;
+  const exact = installed.find((t) => key(t) === want);
+  if (exact) return exact;
+  const partial = installed.filter((t) => key(t).includes(want));
+  if (partial.length === 1) return partial[0];
+  const distance = (a, b) => {
+    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      row = next;
+    }
+    return row[b.length];
+  };
+  const [best, second] = installed.map((t) => [distance(want, key(t)), t]).sort((a, b) => a[0] - b[0]);
+  return best && best[0] <= Math.ceil(want.length / 5) && (!second || second[0] > best[0]) ? best[1] : null;
+}
+
+// herdr rejects "--", so free text must not look like a flag.
+const herdrText = (t) => (String(t).startsWith("-") ? ` ${t}` : String(t));
+
 export function safeChildEnv() {
   const env = { ...process.env };
   delete env.GEMINI_API_KEY;
@@ -1401,7 +1426,9 @@ export function getToolDeclarations(cfg = loadConfig()) {
 
 function resolveBrowser(hint) {
   const h = typeof hint === "string" ? hint.trim().toLowerCase() : "";
-  const candidates = /chrome|google/.test(h)
+  const candidates = /chromium/.test(h)
+    ? ["chromium", "google-chrome-stable", "brave"]
+    : /chrome|google/.test(h)
     ? ["google-chrome-stable", "google-chrome", "chromium", "brave"]
     : /firefox/.test(h)
       ? ["firefox", "zen-browser"]
@@ -1634,7 +1661,7 @@ async function executeHerdr(args, cfg) {
     if (!pane || !validateHerdrId(pane.paneId)) return { ok: false, error: `No matching Herdr chat/pane for "${args.target || ""}".` };
     const n = toNumber(args.lines);
     const lines = n !== null ? Math.max(10, Math.min(200, Math.round(n))) : 60;
-    const res = await runCmd("herdr", ["pane", "read", "--source", "recent", "--lines", String(lines), "--format", "text", "--", pane.paneId], { timeout: 6000 });
+    const res = await runCmd("herdr", ["pane", "read", "--source", "recent", "--lines", String(lines), "--format", "text", pane.paneId], { timeout: 6000 });
     if (!res.ok) return { ok: false, error: res.stderr.trim() || "Failed to read pane." };
     const body = res.stdout.trim();
     const clipped = body.length > 6000 ? body.slice(-6000) : body;
@@ -1658,7 +1685,7 @@ async function executeHerdr(args, cfg) {
     if (pane.agent && pane.agent !== "shell") {
       const cmdArgs = ["agent", "prompt"];
       if (args.wait === true) cmdArgs.push("--wait", "--timeout", "45000");
-      cmdArgs.push("--", pane.paneId, text);
+      cmdArgs.push(pane.paneId, herdrText(text));
       const res = await runCmd("herdr", cmdArgs, { timeout: args.wait === true ? 50000 : 12000 });
       if (!res.ok) {
         return { ok: false, paneId: pane.paneId, tabLabel: pane.tabLabel, status: pane.status, error: res.stderr.trim() || res.stdout.trim() || "Failed to submit prompt." };
@@ -1668,7 +1695,7 @@ async function executeHerdr(args, cfg) {
     if (!cfg.allowShell) {
       return { ok: false, error: "Sending commands to plain shell panes requires allowShell: true in config.json." };
     }
-    const res = await runCmd("herdr", ["pane", "run", "--", pane.paneId, text], { timeout: 10000 });
+    const res = await runCmd("herdr", ["pane", "run", pane.paneId, herdrText(text)], { timeout: 10000 });
     return { ok: res.ok, action: "run", paneId: pane.paneId, tabLabel: pane.tabLabel, sent: text, ...(res.ok ? {} : { error: res.stderr.trim() || res.stdout.trim() }) };
   }
 
@@ -1692,20 +1719,20 @@ async function executeHerdr(args, cfg) {
 
     let createdJson;
     if (args.new_workspace === true) {
-      const wsArgs = ["workspace", "create", `--cwd=${realCwd}`, focusNew ? "--focus" : "--no-focus"];
-      if (label) wsArgs.push(`--label=${label}`);
+      const wsArgs = ["workspace", "create", "--cwd", realCwd, focusNew ? "--focus" : "--no-focus"];
+      if (label) wsArgs.push("--label", label);
       const r = await runCmd("herdr", wsArgs, { timeout: 10000 });
       if (!r.ok) return { ok: false, error: r.stderr.trim() || "Failed to create workspace." };
       createdJson = JSON.parse(r.stdout);
     } else {
-      const tabArgs = ["tab", "create", `--cwd=${realCwd}`, focusNew ? "--focus" : "--no-focus"];
-      if (label) tabArgs.push(`--label=${label}`);
+      const tabArgs = ["tab", "create", "--cwd", realCwd, focusNew ? "--focus" : "--no-focus"];
+      if (label) tabArgs.push("--label", label);
       if (typeof args.workspace === "string" && args.workspace.trim()) {
         const wq = args.workspace.trim().toLowerCase();
         const wsMatch = snap.workspaces.find((w) => w.id.toLowerCase() === wq || String(w.label || "").toLowerCase().includes(wq));
-        if (wsMatch && validateHerdrId(wsMatch.id)) tabArgs.push(`--workspace=${wsMatch.id}`);
+        if (wsMatch && validateHerdrId(wsMatch.id)) tabArgs.push("--workspace", wsMatch.id);
       } else if (validateHerdrId(snap.focusedWorkspaceId)) {
-        tabArgs.push(`--workspace=${snap.focusedWorkspaceId}`);
+        tabArgs.push("--workspace", snap.focusedWorkspaceId);
       }
       const r = await runCmd("herdr", tabArgs, { timeout: 10000 });
       if (!r.ok) return { ok: false, error: r.stderr.trim() || "Failed to create tab." };
@@ -1719,12 +1746,12 @@ async function executeHerdr(args, cfg) {
 
     if (kind !== "shell") {
       const agentName = sanitizeAgentName(label, kind);
-      const startRes = await runCmd("herdr", ["agent", "start", agentName, `--kind=${kind}`, `--pane=${paneId}`, "--timeout=35000"], { timeout: 40000 });
+      const startRes = await runCmd("herdr", ["agent", "start", agentName, "--kind", kind, "--pane", paneId, "--timeout", "35000"], { timeout: 40000 });
       if (!startRes.ok) {
         return { ok: false, paneId, tabId, agent: kind, error: startRes.stderr.trim() || startRes.stdout.trim() || `Failed to start ${kind}.` };
       }
       if (initialPrompt) {
-        const pr = await runCmd("herdr", ["agent", "prompt", "--", paneId, initialPrompt], { timeout: 12000 });
+        const pr = await runCmd("herdr", ["agent", "prompt", paneId, herdrText(initialPrompt)], { timeout: 12000 });
         if (!pr.ok) {
           return { ok: true, warning: `Started ${kind} but initial prompt failed: ${pr.stderr.trim() || pr.stdout.trim()}`, paneId, tabId, workspaceId, label: label || agentName, agent: kind, cwd: realCwd, prompted: false };
         }
@@ -1732,16 +1759,16 @@ async function executeHerdr(args, cfg) {
       return { ok: true, action: "launch", paneId, tabId, workspaceId, label: label || agentName, agent: kind, cwd: realCwd, prompted: Boolean(initialPrompt) };
     }
 
-    if (initialPrompt) await runCmd("herdr", ["pane", "run", "--", paneId, initialPrompt], { timeout: 10000 });
+    if (initialPrompt) await runCmd("herdr", ["pane", "run", paneId, herdrText(initialPrompt)], { timeout: 10000 });
     return { ok: true, action: "launch", paneId, tabId, workspaceId, label, agent: "shell", cwd: realCwd, prompted: Boolean(initialPrompt) };
   }
 
   if (action === "focus") {
     const pane = resolveHerdrPane(snap, args.target);
     if (!pane || !validateHerdrId(pane.tabId)) return { ok: false, error: `No matching Herdr tab for "${args.target || ""}".` };
-    const r = await runCmd("herdr", ["tab", "focus", "--", pane.tabId], { timeout: 5000 });
+    const r = await runCmd("herdr", ["tab", "focus", pane.tabId], { timeout: 5000 });
     if (pane.agent && pane.agent !== "shell" && validateHerdrId(pane.paneId)) {
-      await runCmd("herdr", ["agent", "focus", "--", pane.paneId], { timeout: 5000 });
+      await runCmd("herdr", ["agent", "focus", pane.paneId], { timeout: 5000 });
     }
     const wins = await listHyprWindows();
     if (wins.ok) {
@@ -1757,7 +1784,7 @@ async function executeHerdr(args, cfg) {
     if (!label) return { ok: false, error: "New tab label is empty." };
     const pane = resolveHerdrPane(snap, args.target);
     if (!pane || !validateHerdrId(pane.tabId)) return { ok: false, error: `No matching Herdr tab for "${args.target || ""}".` };
-    const r = await runCmd("herdr", ["tab", "rename", "--", pane.tabId, label], { timeout: 5000 });
+    const r = await runCmd("herdr", ["tab", "rename", pane.tabId, herdrText(label)], { timeout: 5000 });
     return { ok: r.ok, action: "rename", tabId: pane.tabId, label, ...(r.ok ? {} : { error: r.stderr.trim() }) };
   }
 
@@ -1768,14 +1795,14 @@ async function executeHerdr(args, cfg) {
     if (!pane || !validateHerdrId(pane.paneId)) return { ok: false, error: `No matching Herdr pane for "${args.target || ""}".` };
     const keyParts = rawKeys.split(/\s+/).filter((k) => /^[a-zA-Z0-9+_.-]{1,24}$/.test(k));
     if (!keyParts.length) return { ok: false, error: "Invalid key specification." };
-    const r = await runCmd("herdr", ["pane", "send-keys", "--", pane.paneId, ...keyParts], { timeout: 5000 });
+    const r = await runCmd("herdr", ["pane", "send-keys", pane.paneId, ...keyParts.map(herdrText)], { timeout: 5000 });
     return { ok: r.ok, action: "send_keys", paneId: pane.paneId, tabLabel: pane.tabLabel, keys: keyParts, ...(r.ok ? {} : { error: r.stderr.trim() }) };
   }
 
   if (action === "close") {
     const pane = resolveHerdrPane(snap, args.target);
     if (!pane || !validateHerdrId(pane.tabId)) return { ok: false, error: `No matching Herdr tab for "${args.target || ""}".` };
-    const r = await runCmd("herdr", ["tab", "close", "--", pane.tabId], { timeout: 5000 });
+    const r = await runCmd("herdr", ["tab", "close", pane.tabId], { timeout: 5000 });
     return { ok: r.ok, action: "close", tabId: pane.tabId, tabLabel: pane.tabLabel, ...(r.ok ? {} : { error: r.stderr.trim() }) };
   }
 
@@ -1835,7 +1862,12 @@ export async function executeTool(name, args, ctx = {}) {
         changed.push(`night light ${args.night_light ? "on" : "off"}`);
       }
       if (typeof args.theme === "string" && args.theme.trim()) {
-        const themeName = args.theme.trim();
+        const listed = await runCmd("omarchy", ["theme", "list"], { timeout: 5000 });
+        const installed = listed.ok ? listed.stdout.split("\n").map((t) => t.trim()).filter(Boolean) : [];
+        const themeName = matchTheme(args.theme, installed) || args.theme.trim();
+        if (installed.length && !installed.includes(themeName)) {
+          return { ok: false, error: `No theme called "${args.theme.trim()}".`, installed };
+        }
         if (!THEME_RE.test(themeName)) return { ok: false, error: "Invalid theme name." };
         const r = await runCmd("omarchy", ["theme", "set", themeName], { timeout: 10000 });
         if (!r.ok) return { ok: false, error: r.stderr.trim() || `Could not apply theme ${themeName}` };
@@ -1986,12 +2018,15 @@ export async function executeTool(name, args, ctx = {}) {
       const bin = resolveBrowser(args.browser);
       const binArgs = bin === "zen-browser" ? ["--new-tab", v.url] : [v.url];
       launchDetached(bin, binArgs);
-      const snap = await listHyprWindows();
-      if (snap.ok) {
-        const win = snap.windows.find((w) => /zen|firefox|chrome|chromium|brave/i.test(String(w.class || "")));
-        const safeAddr = validateHyprAddress(win?.address);
-        if (safeAddr) await hyprEval(`hl.dispatch(hl.dsp.focus({ window = "address:${safeAddr}" }))`);
+      const family = ["zen", "firefox", "chromium", "chrome", "brave"].find((n) => bin.includes(n));
+      let win = null;
+      for (let i = 0; family && i < 12 && !win; i++) {
+        const snap = await listHyprWindows();
+        win = snap.ok ? snap.windows.find((w) => String(w.class || "").toLowerCase().includes(family)) : null;
+        if (!win) await new Promise((r) => setTimeout(r, 250));
       }
+      const safeAddr = validateHyprAddress(win?.address);
+      if (safeAddr) await hyprEval(`hl.dispatch(hl.dsp.focus({ window = "address:${safeAddr}" }))`);
       return { ok: true, url: v.url, browser: bin };
     }
 
@@ -2071,7 +2106,7 @@ export async function executeTool(name, args, ctx = {}) {
       if (!png || png.byteLength === 0) return { ok: false, error: "Could not capture screen (is grim installed?)." };
       const jpeg = await pipeBytes(
         "ffmpeg",
-        ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-vf", "scale='min(1280,iw)':-2", "-f", "mjpeg", "-q:v", "5", "pipe:1"],
+        ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-vf", "scale='min(1920,iw)':-2", "-f", "mjpeg", "-q:v", "5", "pipe:1"],
         png,
       );
       const frame =
