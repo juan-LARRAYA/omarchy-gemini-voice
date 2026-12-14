@@ -1275,8 +1275,12 @@ export function getToolDeclarations(cfg = loadConfig()) {
     },
     {
       name: "take_screenshot",
-      description: "Capture the focused monitor screen so you can inspect what is currently displayed.",
-      parameters: { type: "OBJECT", properties: {} },
+      description:
+        "Capture one monitor so you can inspect it. Returns every monitor with its physical position; if the user names a monitor by position or brand and you are unsure of its name, call once without 'monitor', read the list, then call again with the right name.",
+      parameters: {
+        type: "OBJECT",
+        properties: { monitor: { type: "STRING", description: "Monitor name such as eDP-1 or DVI-I-1. Defaults to the focused one." } },
+      },
     },
     {
       name: "clipboard",
@@ -1387,6 +1391,33 @@ function launchDetached(cmd, args = []) {
 async function hyprEval(luaCode) {
   hydrateEnvironment();
   return runCmd("hyprctl", ["eval", luaCode], { timeout: 5000 });
+}
+
+// Physical layout in words, so "the left screen" maps to an output name.
+export function describeMonitors(list) {
+  const safe = list.filter((m) => /^[a-zA-Z0-9._-]+$/.test(m.name || ""));
+  const box = (m) => {
+    const scale = m.scale || 1;
+    const turned = m.transform % 2 === 1;
+    return { x: m.x + (turned ? m.height : m.width) / scale / 2, y: m.y + (turned ? m.width : m.height) / scale / 2, h: (turned ? m.width : m.height) / scale };
+  };
+  return safe.map((m) => {
+    const me = box(m);
+    const others = safe.filter((o) => o !== m).map(box);
+    const above = others.some((o) => me.y - o.y > Math.min(me.h, o.h) / 2);
+    const below = others.some((o) => o.y - me.y > Math.min(me.h, o.h) / 2);
+    const row = safe.map(box).filter((o) => Math.abs(o.y - me.y) <= Math.min(me.h, o.h) / 2).sort((a, b) => a.x - b.x);
+    const at = row.findIndex((o) => o.x === me.x);
+    const vertical = above && below ? "middle" : above ? "bottom" : below ? "top" : "";
+    const horizontal = row.length < 2 ? "" : at === 0 ? "left" : at === row.length - 1 ? "right" : "center";
+    return {
+      name: m.name,
+      position: [vertical, horizontal].filter(Boolean).join(" ") || "only",
+      builtinLaptopScreen: m.name.startsWith("eDP"),
+      description: String(m.description || "").replace(/[^\w .()-]/g, "").slice(0, 80),
+      focused: !!m.focused,
+    };
+  });
 }
 
 async function listHyprWindows() {
@@ -1872,16 +1903,19 @@ export async function executeTool(name, args, ctx = {}) {
 
     case "take_screenshot": {
       let outputName = null;
+      let monitors = [];
       const mons = await runCmd("hyprctl", ["monitors", "-j"], { timeout: 3000 });
       if (mons.ok) {
         try {
-          const list = JSON.parse(mons.stdout);
-          const focused = list.find((m) => m.focused) || list[0];
-          if (focused?.name && /^[a-zA-Z0-9._-]+$/.test(focused.name)) outputName = focused.name;
+          monitors = describeMonitors(JSON.parse(mons.stdout));
         } catch {
           // ignore
         }
       }
+      const wanted = typeof args?.monitor === "string" ? args.monitor.trim() : "";
+      const chosen = wanted ? monitors.find((m) => m.name === wanted) : monitors.find((m) => m.focused) || monitors[0];
+      if (wanted && !chosen) return { ok: false, error: "Unknown monitor.", monitors };
+      if (chosen) outputName = chosen.name;
       const grimArgs = outputName ? ["-o", outputName, "-t", "png", "-"] : ["-t", "png", "-"];
       const png = await new Promise((resolve) => {
         const child = spawn("grim", grimArgs, { stdio: ["ignore", "pipe", "ignore"], timeout: 6000, env: safeChildEnv() });
@@ -1910,7 +1944,7 @@ export async function executeTool(name, args, ctx = {}) {
           : { mimeType: "image/png", base64: png.toString("base64") };
       ctx.sendVisualFrame?.(frame);
       const wins = await listHyprWindows();
-      return { ok: true, monitor: outputName, ...(wins.ok ? { windows: wrapUntrusted("WINDOW LIST", JSON.stringify(wins.windows)) } : {}) };
+      return { ok: true, monitor: outputName, monitors, ...(wins.ok ? { windows: wrapUntrusted("WINDOW LIST", JSON.stringify(wins.windows)) } : {}) };
     }
 
     case "type_text": {
