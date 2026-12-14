@@ -19,6 +19,7 @@ Real-time **Gemini 4 Live** (`models/gemini-4-live`) voice assistant plugin for 
 - **Hyprland (Omarchy Lua) control** — switch/move local workspaces `1..10`, list/focus/close/fullscreen/float windows, launch installed GUI apps, open public `http(s)` URLs, capture live screenshots (`grim`), clipboard, volume, mute, brightness, night light, themes, and screen lock.
 - **Direct music playback** — search & play music via `yt-dlp` + headless `mpv` IPC (with playlist queue and `playerctl` MPRIS fallback).
 - **Herdr integration** — list open agent chats and live statuses (`working`/`idle`/`done`/`blocked`), read recent terminal output, prompt existing agents, launch new agents (`agy`, `claude`, `codex`, `opencode`, etc.), focus, rename, send keys (`ctrl+c`), or close tabs.
+- **Mouse control (opt-in)** — with `allowMouse`, the assistant takes a screenshot and clicks, double-clicks, right-clicks, scrolls or drags where you ask. It uses the wlr virtual pointer protocol, with no daemon or root. The assistant acts on what it sees on screen, so leave it off if untrusted content is often visible.
 - **Opt-in power tools** — optionally enable bash execution (`allowShell`), Wayland keyboard injection (`allowKeyboard`), and a sandboxed Codex background worker (`allowWorker`).
 
 ## Install
@@ -70,6 +71,7 @@ rm -rf ~/.config/omarchy-gemini-voice
   "allowShell": false,
   "allowWorker": false,
   "allowKeyboard": false,
+  "allowMouse": false,
   "allowLocalUrls": false,
   "workerUnsafeBypassSandbox": false,
   "logTranscripts": false

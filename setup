@@ -23,6 +23,7 @@ Options:
   --enable-shell             Opt in to arbitrary bash execution via run_shell (off by default)
   --enable-worker            Opt in to background Codex worker via run_agent_task (off by default)
   --enable-keyboard          Opt in to Wayland keyboard injection via type_text/press_keys (off by default)
+  --enable-mouse             Opt in to clicking and scrolling via the mouse tool (off by default)
   --disable-herdr            Disable Herdr integration in config.json
   --check                    Only run dependency and configuration doctor
   -h, --help                 Show this help
@@ -37,6 +38,7 @@ BIND_HOTKEY=0
 ENABLE_SHELL=0
 ENABLE_WORKER=0
 ENABLE_KEYBOARD=0
+ENABLE_MOUSE=0
 DISABLE_HERDR=0
 CHECK_ONLY=0
 
@@ -56,6 +58,7 @@ while [[ $# -gt 0 ]]; do
     --bind-hotkey) BIND_HOTKEY=1; shift ;;
     --enable-shell) ENABLE_SHELL=1; shift ;;
     --enable-worker) ENABLE_WORKER=1; shift ;;
+    --enable-mouse) ENABLE_MOUSE=1; shift ;;
     --enable-keyboard) ENABLE_KEYBOARD=1; shift ;;
     --disable-herdr) DISABLE_HERDR=1; shift ;;
     --check) CHECK_ONLY=1; shift ;;
@@ -121,13 +124,13 @@ if [[ ! -s "$KEY_FILE" && -z "${GEMINI_API_KEY:-}" && -t 0 ]]; then
   fi
 fi
 
-python3 - "$CONFIG_FILE" "$LANG_OPT" "$VOICE_OPT" "$AGENT_OPT" "$WORKDIR_OPT" "$ENABLE_SHELL" "$ENABLE_WORKER" "$ENABLE_KEYBOARD" "$DISABLE_HERDR" <<'PY'
+python3 - "$CONFIG_FILE" "$LANG_OPT" "$VOICE_OPT" "$AGENT_OPT" "$WORKDIR_OPT" "$ENABLE_SHELL" "$ENABLE_WORKER" "$ENABLE_KEYBOARD" "$DISABLE_HERDR" "$ENABLE_MOUSE" <<'PY'
 import json, os, sys, tempfile
 from pathlib import Path
 
 cfg_path = Path(sys.argv[1])
 lang, voice, agent, workdir = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
-en_shell, en_worker, en_kbd, dis_herdr = (x == "1" for x in sys.argv[6:10])
+en_shell, en_worker, en_kbd, dis_herdr, en_mouse = (x == "1" for x in sys.argv[6:11])
 
 data = {}
 if cfg_path.exists() and not cfg_path.is_symlink():
@@ -165,6 +168,11 @@ if en_worker:
     data["allowWorker"] = True
 else:
     data.setdefault("allowWorker", False)
+
+if en_mouse:
+    data["allowMouse"] = True
+else:
+    data.setdefault("allowMouse", False)
 
 if en_kbd:
     data["allowKeyboard"] = True
