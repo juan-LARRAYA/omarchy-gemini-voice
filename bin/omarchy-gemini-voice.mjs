@@ -2454,16 +2454,19 @@ async function runSession() {
         flushState(true);
         try {
           log("toolExec:", name);
+          let image = null;
           const output = await executeTool(name, args, {
             cfg,
             worker,
+            // The image travels inside the tool response: sent as a video frame
+            // the model answered before seeing it and invented what was there.
             sendVisualFrame: (frame) => {
-              sendJson({ realtimeInput: { video: { mimeType: frame.mimeType, data: frame.base64 } } });
+              image = { inlineData: { mimeType: frame.mimeType, data: frame.base64 } };
             },
             scheduleClose: (ms) => setTimeout(() => shutdown("assistant-close"), ms),
           });
           log("toolResult:", name, "ok=" + String(output?.ok ?? true), output?.ok === false ? output.error || "" : "");
-          responses.push({ id, name, response: { output } });
+          responses.push({ id, name, response: { output }, ...(image ? { parts: [image] } : {}) });
         } catch (err) {
           log("toolError:", name, err.message);
           responses.push({ id, name, response: { output: { ok: false, error: sanitizeLogText(err.message) } } });
