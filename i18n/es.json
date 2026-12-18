@@ -17,7 +17,7 @@
   "card.assistant": "Asistente: %1",
   "card.error": "Error: %1",
   "card.hint": "Atajo: Super+Shift+V · Clic en el icono para iniciar o detener",
-  "card.setup": "Guardá tu API key en ~/.config/omarchy-gemini-voice/gemini-key",
+  "card.setup": "Falta la API key. Corré el motor con set-key (ver el README)",
   "button.start": "Iniciar",
   "button.stop": "Detener",
   "button.mute": "Silenciar",

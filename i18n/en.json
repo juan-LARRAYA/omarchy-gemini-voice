@@ -17,7 +17,7 @@
   "card.assistant": "Assistant: %1",
   "card.error": "Error: %1",
   "card.hint": "Shortcut: Super+Shift+V · Left-click bar icon to toggle",
-  "card.setup": "Add your API key to ~/.config/omarchy-gemini-voice/gemini-key",
+  "card.setup": "No API key yet. Run the engine with set-key (see the README)",
   "button.start": "Start",
   "button.stop": "Stop",
   "button.mute": "Mute",

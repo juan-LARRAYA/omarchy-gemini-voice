@@ -123,50 +123,6 @@ const SAFE_GUI_APPS = new Set([
   "zen-browser",
 ]);
 
-const BLOCKED_LAUNCH_BINS = new Set([
-  "awk",
-  "bash",
-  "chmod",
-  "chown",
-  "cp",
-  "curl",
-  "dash",
-  "dd",
-  "doas",
-  "env",
-  "eval",
-  "exec",
-  "find",
-  "fish",
-  "kill",
-  "killall",
-  "lua",
-  "mv",
-  "nc",
-  "ncat",
-  "node",
-  "perl",
-  "php",
-  "pkexec",
-  "pkill",
-  "python",
-  "python3",
-  "rm",
-  "rsync",
-  "ruby",
-  "scp",
-  "sed",
-  "sh",
-  "socat",
-  "ssh",
-  "su",
-  "sudo",
-  "systemctl",
-  "wget",
-  "xargs",
-  "zsh",
-]);
-
 const STOP_WORD_RE =
   /^(stop|quiet|shut up|pause|cancel|never ?mind|be quiet|par[aá]|basta|c[aá]llate|callate|silencio|deten[eé]te|detente|cancel[aá]|dej[aá]|fren[aá])[.!?]*$/i;
 
@@ -618,13 +574,41 @@ function commandOnPath(name) {
   return false;
 }
 
-function hasDesktopEntry(appName) {
-  const dirs = ["/usr/share/applications", "/usr/local/share/applications", join(HOME, ".local/share/applications")];
-  const target = `${appName.toLowerCase()}.desktop`;
+// launch_app is an allowlist: a bare name is launched only when it is one of
+// SAFE_GUI_APPS or has an installed, visible XDG desktop entry of the same
+// name. Anything else (interpreters, coreutils, system tools) has no such entry
+// and is refused. Entries marked Terminal=true open inside the terminal.
+export function readDesktopEntry(appName, dirs = desktopEntryDirs()) {
+  const target = `${String(appName).toLowerCase()}.desktop`;
   for (const d of dirs) {
-    if (existsSync(join(d, target))) return true;
+    const file = join(d, target);
+    let raw;
+    try {
+      const st = statSync(file);
+      if (!st.isFile() || st.size > 65536) continue;
+      raw = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    const entry = {};
+    let inMain = false;
+    for (const line of raw.split(/\r?\n/)) {
+      const t = line.trim();
+      if (t.startsWith("[")) {
+        inMain = t === "[Desktop Entry]";
+        continue;
+      }
+      const eq = t.indexOf("=");
+      if (inMain && eq > 0) entry[t.slice(0, eq).trim()] = t.slice(eq + 1).trim();
+    }
+    if (entry.Type !== "Application" || /^true$/i.test(entry.Hidden || "")) return null;
+    return { terminal: /^true$/i.test(entry.Terminal || "") };
   }
-  return false;
+  return null;
+}
+
+function desktopEntryDirs() {
+  return ["/usr/share/applications", "/usr/local/share/applications", join(HOME, ".local/share/applications")];
 }
 
 function resolveCodexBinary() {
@@ -2001,15 +1985,14 @@ export async function executeTool(name, args, ctx = {}) {
       if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(command)) {
         return { ok: false, error: "Only bare GUI application names (no paths or arguments) are allowed in launch_app." };
       }
-      if (BLOCKED_LAUNCH_BINS.has(low)) {
-        return { ok: false, error: `Refusing to launch non-GUI CLI tool '${command}' via launch_app.` };
-      }
-      if (!SAFE_GUI_APPS.has(low) && !hasDesktopEntry(low)) {
-        return { ok: false, error: `Application '${command}' is not an installed GUI desktop app.` };
+      const entry = readDesktopEntry(low);
+      if (!SAFE_GUI_APPS.has(low) && !entry) {
+        return { ok: false, error: `Application '${command}' has no installed desktop entry, so launch_app will not start it.` };
       }
       if (!commandOnPath(command)) return { ok: false, error: `Executable '${command}' not found on PATH.` };
-      launchDetached(command);
-      return { ok: true, command };
+      if (entry?.terminal) launchDetached("xdg-terminal-exec", [`--dir=${cfg.defaultWorkdir}`, command]);
+      else launchDetached(command);
+      return { ok: true, command, terminal: Boolean(entry?.terminal) };
     }
 
     case "open_url": {
@@ -2675,6 +2658,170 @@ function toggleMute() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Configuration commands (no installer: everything stays in CONFIG_DIR)
+// ---------------------------------------------------------------------------
+
+const DOCTOR_DEPS = [
+  ["node", true, "Node.js 22+ runtime"],
+  ["pw-record", true, "PipeWire mic capture"],
+  ["pw-play", true, "PipeWire audio playback"],
+  ["hyprctl", true, "Hyprland control"],
+  ["wpctl", false, "Volume & mute control"],
+  ["python3", false, "Music playback helper"],
+  ["mpv", false, "Music playback"],
+  ["yt-dlp", false, "YouTube music search"],
+  ["playerctl", false, "MPRIS media control"],
+  ["grim", false, "Screenshots / vision"],
+  ["ffmpeg", false, "JPEG screenshot compression"],
+  ["wtype", false, "Typing & shortcuts (opt-in)"],
+  ["wl-paste", false, "Clipboard read/write"],
+  ["herdr", false, "Herdr agent & chat control"],
+  ["codex", false, "Background worker (opt-in)"],
+];
+
+function ensurePrivateConfigDir() {
+  mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
+  const st = lstatSync(CONFIG_DIR);
+  if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`${CONFIG_DIR} must be a real directory`);
+  chmodSync(CONFIG_DIR, 0o700);
+}
+
+function writePrivateFile(path, text) {
+  ensurePrivateConfigDir();
+  const tmp = join(CONFIG_DIR, `.${basename(path)}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`);
+  writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
+  try {
+    renameSync(tmp, path);
+  } catch (err) {
+    try {
+      unlinkSync(tmp);
+    } catch {}
+    throw err;
+  }
+}
+
+export function validateApiKeyText(raw) {
+  const key = String(raw || "").trim();
+  if (!/^[A-Za-z0-9_-]{20,200}$/.test(key)) return null;
+  return key;
+}
+
+function readSecretLine(prompt) {
+  return new Promise((resolve) => {
+    const stdin = process.stdin;
+    if (!stdin.isTTY) {
+      let data = "";
+      stdin.setEncoding("utf8");
+      stdin.on("data", (c) => {
+        data += c;
+        if (data.length > 4096) stdin.destroy();
+      });
+      stdin.on("end", () => resolve(data.split(/\r?\n/)[0] || ""));
+      stdin.on("close", () => resolve(data.split(/\r?\n/)[0] || ""));
+      return;
+    }
+    process.stderr.write(prompt);
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.setEncoding("utf8");
+    let value = "";
+    const done = (result) => {
+      stdin.setRawMode(false);
+      stdin.pause();
+      stdin.removeListener("data", onData);
+      process.stderr.write("\n");
+      resolve(result);
+    };
+    const onData = (chunk) => {
+      for (const ch of chunk) {
+        if (ch === "\r" || ch === "\n") return done(value);
+        if (ch === "\u0003" || ch === "\u0004") return done("");
+        if (ch === "\u007f" || ch === "\b") value = value.slice(0, -1);
+        else if (value.length < 4096) value += ch;
+      }
+    };
+    stdin.on("data", onData);
+  });
+}
+
+export async function setApiKeyCommand() {
+  const key = validateApiKeyText(await readSecretLine("Paste your Gemini API key (input hidden): "));
+  if (!key) {
+    console.error("No valid key read (expected 20-200 letters, digits, '-' or '_'). Nothing was saved.");
+    return 1;
+  }
+  writePrivateFile(KEY_FILE, `${key}\n`);
+  console.log(`Saved API key to ${KEY_FILE} (mode 600).`);
+  return 0;
+}
+
+const CONFIG_SETTERS = {
+  language: (v) => (["auto", "es", "en"].includes(v.toLowerCase()) ? v.toLowerCase() : undefined),
+  voiceName: (v) => (VALID_VOICES.has(v) ? v : undefined),
+  defaultAgent: (v) => (VALID_HERDR_AGENTS.has(v.toLowerCase()) && v.toLowerCase() !== "shell" ? v.toLowerCase() : undefined),
+  defaultWorkdir: (v) => {
+    try {
+      const real = realpathSync(expandHome(v));
+      return statSync(real).isDirectory() ? real : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+};
+for (const flag of ["allowShell", "allowWorker", "allowKeyboard", "allowMouse", "allowHerdr", "allowLocalUrls", "logTranscripts"]) {
+  CONFIG_SETTERS[flag] = (v) => (v === "true" ? true : v === "false" ? false : undefined);
+}
+
+export function configCommand(args) {
+  if (args.length === 0) {
+    console.log(JSON.stringify(loadConfig(), null, 2));
+    return 0;
+  }
+  const [name, value] = args;
+  const setter = CONFIG_SETTERS[name];
+  if (!setter || value === undefined) {
+    console.error(`Usage: config <${Object.keys(CONFIG_SETTERS).join("|")}> <value>`);
+    return 2;
+  }
+  const parsed = setter(String(value).trim());
+  if (parsed === undefined) {
+    console.error(`Invalid value for ${name}: ${value}`);
+    return 2;
+  }
+  let data = {};
+  try {
+    const st = lstatSync(CONFIG_FILE);
+    if (st.isFile() && st.size <= 32768) {
+      const cur = JSON.parse(readFileSync(CONFIG_FILE, "utf8"));
+      if (cur && typeof cur === "object" && !Array.isArray(cur)) data = cur;
+    }
+  } catch {}
+  data[name] = parsed;
+  writePrivateFile(CONFIG_FILE, `${JSON.stringify(data, null, 2)}\n`);
+  console.log(`${name} = ${JSON.stringify(parsed)} (${CONFIG_FILE})`);
+  return 0;
+}
+
+export function doctorCommand() {
+  hydrateEnvironment();
+  let missing = 0;
+  console.log("Dependencies:");
+  for (const [bin, required, note] of DOCTOR_DEPS) {
+    const ok = commandOnPath(bin);
+    if (!ok && required) missing++;
+    const tag = ok ? "[ok]" : required ? "[MISSING]" : "[optional]";
+    console.log(`  ${tag.padEnd(11)} ${bin.padEnd(10)} ${note}`);
+  }
+  const key = readApiKey();
+  console.log(key ? "API key: found" : `API key: missing (run: node ${SELF_PATH} set-key)`);
+  if (!key) missing++;
+  const cfg = loadConfig();
+  const on = ["allowShell", "allowWorker", "allowKeyboard", "allowMouse", "allowHerdr"].filter((k) => cfg[k]);
+  console.log(`Enabled tools: ${on.length ? on.join(", ") : "none of the opt-in tools"}`);
+  return missing ? 1 : 0;
+}
+
 const isMain = (() => {
   if (!process.argv[1]) return false;
   try {
@@ -2700,8 +2847,16 @@ if (isMain) {
       st = JSON.parse(readFileSync(STATE_PATH, "utf8"));
     } catch {}
     console.log(JSON.stringify({ ...st, running: Boolean(pid), pid }, null, 2));
+  } else if (cmd === "doctor") {
+    process.exitCode = doctorCommand();
+  } else if (cmd === "set-key") {
+    setApiKeyCommand().then((code) => {
+      process.exitCode = code;
+    });
+  } else if (cmd === "config") {
+    process.exitCode = configCommand(process.argv.slice(3));
   } else {
-    console.error("Usage: omarchy-gemini-voice <toggle|start|stop|mute|status|run>");
+    console.error("Usage: omarchy-gemini-voice <toggle|start|stop|mute|status|run|doctor|set-key|config [name value]>");
     process.exit(2);
   }
 }

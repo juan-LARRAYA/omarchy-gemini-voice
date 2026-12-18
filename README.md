@@ -4,7 +4,7 @@
 
 Real-time **Gemini 4 Live** (`models/gemini-4-live`) voice assistant plugin for **Omarchy (Hyprland + Quickshell)**.
 
-> **Bring your own API key:** no credentials are included in this repository. Each user generates their own Gemini API key at [Google AI Studio](https://aistudio.google.com/apikey) and saves it locally (`chmod 600`) during setup.
+> **Bring your own API key:** no credentials are included in this repository. Each user generates their own Gemini API key at [Google AI Studio](https://aistudio.google.com/apikey) and saves it locally (`chmod 600`) with the `set-key` command below.
 
 ## Demo
 
@@ -29,17 +29,36 @@ omarchy plugin add https://github.com/juan-LARRAYA/omarchy-gemini-voice.git --en
 omarchy bar put juanlarraya.gemini-voice --section centerBegin
 ```
 
-Then run the setup helper (stores your Gemini API key with `chmod 600`, writes `~/.config/omarchy-gemini-voice/config.json`, checks dependencies, and binds `Super+Shift+V`):
+The plugin has no installer and never edits your Hyprland or shell configuration. Everything it writes stays in `~/.config/omarchy-gemini-voice/` (directory `700`, files `600`).
 
-```bash
-~/.config/omarchy/plugins/juanlarraya.gemini-voice/setup --bind-hotkey
-```
+1. Save your Gemini API key (input hidden; `GEMINI_API_KEY` in the environment also works):
 
-To also opt in to shell commands, keyboard typing, or the background Codex worker:
+   ```bash
+   node ~/.config/omarchy/plugins/juanlarraya.gemini-voice/bin/omarchy-gemini-voice.mjs set-key
+   ```
 
-```bash
-~/.config/omarchy/plugins/juanlarraya.gemini-voice/setup --bind-hotkey --language es --enable-shell --enable-worker --enable-keyboard
-```
+2. Check dependencies and the key:
+
+   ```bash
+   node ~/.config/omarchy/plugins/juanlarraya.gemini-voice/bin/omarchy-gemini-voice.mjs doctor
+   ```
+
+3. Optional hotkey: add this line yourself to `~/.config/hypr/bindings.lua`, then run `hyprctl reload`:
+
+   ```lua
+   o.bind("SUPER + SHIFT + V", "Gemini Voice", "node $HOME/.config/omarchy/plugins/juanlarraya.gemini-voice/bin/omarchy-gemini-voice.mjs toggle")
+   ```
+
+   Without it, click the bar icon to start and stop.
+
+4. Optional settings and opt-in tools (all off by default except Herdr):
+
+   ```bash
+   ENGINE=~/.config/omarchy/plugins/juanlarraya.gemini-voice/bin/omarchy-gemini-voice.mjs
+   node $ENGINE config language es
+   node $ENGINE config allowShell true      # also: allowWorker, allowKeyboard, allowMouse
+   node $ENGINE config                      # print the effective configuration
+   ```
 
 ### Dependencies
 
@@ -53,7 +72,7 @@ node ~/.config/omarchy/plugins/juanlarraya.gemini-voice/bin/omarchy-gemini-voice
 omarchy plugin remove juanlarraya.gemini-voice --yes
 ```
 
-If you used `--bind-hotkey`, delete the two `Gemini Voice` lines that setup appended to `~/.config/hypr/bindings.lua` (a backup of the original is at `~/.config/hypr/bindings.lua.bak-gemini-voice`) and run `hyprctl reload`. To also delete your API key and settings:
+If you added the hotkey, delete that `Gemini Voice` line from `~/.config/hypr/bindings.lua` and run `hyprctl reload`. To also delete your API key and settings:
 
 ```bash
 rm -rf ~/.config/omarchy-gemini-voice

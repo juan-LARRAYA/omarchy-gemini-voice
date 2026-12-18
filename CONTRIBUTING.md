@@ -26,7 +26,8 @@ cd omarchy-gemini-voice
 omarchy plugin remove juanlarraya.gemini-voice --yes 2>/dev/null
 ln -s "$PWD" ~/.config/omarchy/plugins/juanlarraya.gemini-voice
 omarchy plugin enable juanlarraya.gemini-voice
-./setup --bind-hotkey                  # stores *your own* Gemini API key (chmod 600)
+node bin/omarchy-gemini-voice.mjs set-key    # stores *your own* Gemini API key (chmod 600)
+node bin/omarchy-gemini-voice.mjs doctor     # dependency and key check
 ```
 
 Run the engine in the foreground to see what it does:
@@ -43,10 +44,9 @@ Runtime state and the log live in `$XDG_RUNTIME_DIR/omarchy-gemini-voice/`.
 | --- | --- |
 | `manifest.json` | Omarchy plugin manifest (`juanlarraya.gemini-voice`, bar widget). |
 | `BarWidget.qml` | Bar icon and popup card (Quickshell / QML). |
-| `bin/omarchy-gemini-voice.mjs` | The engine: Gemini Live WebSocket, PipeWire audio, tools. |
+| `bin/omarchy-gemini-voice.mjs` | The engine: Gemini Live WebSocket, PipeWire audio, tools, and the `set-key`, `config` and `doctor` commands. |
 | `bin/omarchy-gemini-music.py` | Music helper (`yt-dlp` + `mpv` IPC, MPRIS fallback). |
 | `i18n/*.json` | UI strings (`en`, `es`). |
-| `setup` | Installer: API key, config, dependency check, hotkey. |
 | `tests/test.mjs` | Test suite (no network, no API key needed). |
 
 ### Adding a voice tool

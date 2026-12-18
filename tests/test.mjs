@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,6 +13,7 @@ import {
   executeTool,
   getToolDeclarations,
   loadConfig,
+  readDesktopEntry,
   safeChildEnv,
   sanitizeAgentName,
   sanitizeLogText,
@@ -19,6 +21,7 @@ import {
   toNumber,
   validateHerdrId,
   validateHttpUrl,
+  validateApiKeyText,
   validateHyprAddress,
   wrapUntrusted,
 } from "../bin/omarchy-gemini-voice.mjs";
@@ -134,7 +137,7 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
     assert.ok(blk.includes("textFormat: Text.PlainText"), `Text block missing Text.PlainText:\n${blk}`);
   }
   const homePathRe = /\/home\/[A-Za-z0-9._-]+\//;
-  for (const rel of ["BarWidget.qml", "bin/omarchy-gemini-voice.mjs", "bin/omarchy-gemini-music.py", "setup", "README.md"]) {
+  for (const rel of ["BarWidget.qml", "bin/omarchy-gemini-voice.mjs", "bin/omarchy-gemini-music.py", "README.md"]) {
     const src = readFileSync(join(ROOT, rel), "utf8");
     assert.ok(!homePathRe.test(src), `${rel} must not contain hardcoded /home/<user>/ paths`);
   }
@@ -192,6 +195,68 @@ assert not m.is_safe_http_url("file:///etc/passwd")`,
     hyprVerified = true;
   }
   console.log("PASS live_execution", { musicStatus: st.status, hyprVerified });
+}
+
+// 8b. launch_app allowlist (desktop entries) and config commands without an installer
+{
+  const tmp = mkdtempSync(join(tmpdir(), "gv-test-"));
+  try {
+    const apps = join(tmp, "applications");
+    mkdirSync(apps);
+    writeFileSync(join(apps, "gui.desktop"), "[Desktop Entry]\nType=Application\nName=Gui\nExec=gui %U\n");
+    writeFileSync(join(apps, "tui.desktop"), "[Desktop Entry]\nType=Application\nTerminal=true\nExec=tui\n");
+    writeFileSync(join(apps, "hidden.desktop"), "[Desktop Entry]\nType=Application\nHidden=true\nExec=hidden\n");
+    writeFileSync(join(apps, "link.desktop"), "[Desktop Entry]\nType=Link\nURL=https://example.invalid\n");
+    writeFileSync(join(apps, "fake.desktop"), "[Other Section]\nType=Application\nTerminal=true\n[Desktop Entry]\nType=Application\n");
+    assert.deepEqual(readDesktopEntry("gui", [apps]), { terminal: false });
+    assert.deepEqual(readDesktopEntry("TUI", [apps]), { terminal: true });
+    assert.deepEqual(readDesktopEntry("fake", [apps]), { terminal: false });
+    assert.equal(readDesktopEntry("hidden", [apps]), null);
+    assert.equal(readDesktopEntry("link", [apps]), null);
+    assert.equal(readDesktopEntry("missing", [apps]), null);
+
+    const safeCfg = { ...loadConfig(), allowShell: false };
+    for (const command of ["bash", "sh", "node", "python3", "rm", "curl", "env"]) {
+      const r = await executeTool("launch_app", { command }, { cfg: safeCfg });
+      assert.equal(r.ok, false, `launch_app must refuse ${command}`);
+    }
+
+    assert.equal(validateApiKeyText("  AIzaSyExample_Key-1234567890  "), "AIzaSyExample_Key-1234567890");
+    assert.equal(validateApiKeyText("short"), null);
+    assert.equal(validateApiKeyText("has spaces inside the key value here"), null);
+    assert.equal(validateApiKeyText("x".repeat(20) + "\nsecond"), null);
+
+    const engine = join(ROOT, "bin/omarchy-gemini-voice.mjs");
+    const xdg = join(tmp, "config");
+    const env = { ...process.env, XDG_CONFIG_HOME: xdg, GEMINI_API_KEY: "", GOOGLE_API_KEY: "" };
+    const run = (args, input) => execFileSync("node", [engine, ...args], { env, input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+    run(["set-key"], "AIzaSyExample_Key-1234567890\n");
+    const keyFile = join(xdg, "omarchy-gemini-voice", "gemini-key");
+    assert.equal(readFileSync(keyFile, "utf8"), "AIzaSyExample_Key-1234567890\n");
+    assert.equal(statSync(keyFile).mode & 0o777, 0o600);
+    assert.equal(statSync(join(xdg, "omarchy-gemini-voice")).mode & 0o777, 0o700);
+    assert.throws(() => run(["set-key"], "bad key\n"));
+    assert.equal(readFileSync(keyFile, "utf8"), "AIzaSyExample_Key-1234567890\n");
+
+    run(["config", "allowShell", "true"]);
+    run(["config", "language", "es"]);
+    assert.throws(() => run(["config", "allowShell", "yes"]));
+    assert.throws(() => run(["config", "unknownKey", "1"]));
+    const cfgFile = join(xdg, "omarchy-gemini-voice", "config.json");
+    assert.deepEqual(JSON.parse(readFileSync(cfgFile, "utf8")), { allowShell: true, language: "es" });
+    assert.equal(statSync(cfgFile).mode & 0o777, 0o600);
+    const shown = JSON.parse(run(["config"]));
+    assert.equal(shown.allowShell, true);
+    assert.equal(shown.language, "es");
+    assert.equal(shown.allowMouse, false);
+    // doctor exits 1 when a required dependency is missing (e.g. CI without PipeWire)
+    const doctor = spawnSync("node", [engine, "doctor"], { env, encoding: "utf8" });
+    assert.ok([0, 1].includes(doctor.status));
+    assert.match(doctor.stdout, /API key: found/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  console.log("PASS launch_allowlist_and_config_commands");
 }
 
 // 9. Omarchy plugin manifest & QML validation

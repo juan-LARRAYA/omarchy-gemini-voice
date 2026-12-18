@@ -20,7 +20,6 @@ jobs:
         run: |
           node --check bin/omarchy-gemini-voice.mjs
           python3 -m py_compile bin/omarchy-gemini-music.py
-          bash -n setup
           for f in manifest.json i18n/*.json; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))"; done
       - name: Tests
         run: node tests/test.mjs
