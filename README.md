@@ -2,7 +2,9 @@
 
 ![Omarchy Gemini Voice preview](preview.png)
 
-Real-time **Gemini 4 Live** (`models/gemini-4-live`) voice assistant plugin for **Omarchy (Hyprland + Quickshell)**.
+Real-time **Gemini 4 Live** (`models/gemini-4-live`) voice assistant plugin for **Omarchy (Hyprland + Quickshell)**. An open-source alternative to OpenAI Skydive that runs on Linux, on Hyprland and Omarchy.
+
+Talk to your desktop. It looks at your screen, clicks, switches workspaces, moves windows, plays music and drives your coding agents, all by voice.
 
 > **Bring your own API key:** no credentials are included in this repository. Each user generates their own Gemini API key at [Google AI Studio](https://aistudio.google.com/apikey) and saves it locally (`chmod 600`) with the `set-key` command below.
 
@@ -11,6 +13,23 @@ Real-time **Gemini 4 Live** (`models/gemini-4-live`) voice assistant plugin for 
 ![Gemini Voice demo: switching workspaces, playing music, checking Herdr agents, volume and night light in Spanish, and describing a screenshot](docs/demo.gif)
 
 [Full-resolution video (MP4, 48 s)](docs/demo.mp4) · _Illustrated walkthrough: the desktop is recreated for the video ([source](docs/demo-source.html)); the spoken requests and tool names are the real ones the plugin handles._
+
+## An open-source Skydive for Hyprland and Omarchy
+
+OpenAI Skydive lets ChatGPT see and operate your computer by voice, but it only runs on macOS and Windows. Most open-source clones on Linux need X11 or GNOME. Gemini Voice is built for Hyprland and plugs into the Omarchy bar.
+
+| | OpenAI Skydive | Gemini Voice |
+|---|---|---|
+| Linux | No | Yes, Hyprland (Omarchy) on Wayland |
+| Source | Closed | MIT |
+| Voice | Yes | Live, full duplex (Gemini Live), with barge-in |
+| Sees the screen | Live video | Screenshots on demand (`grim`) |
+| Mouse | Yes | Yes, opt-in and experimental (wlr virtual pointer, no root) |
+| Keyboard | Yes | Yes, opt-in (`wtype`) |
+| Windows and workspaces | Yes | Native Hyprland calls, no clicking needed |
+| Price | ChatGPT Pro or Business Premium | Your own Gemini API key, pay per use |
+
+Not affiliated with OpenAI.
 
 ## Features
 
