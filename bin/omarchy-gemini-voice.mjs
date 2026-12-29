@@ -219,6 +219,8 @@ export function loadConfig() {
     allowKeyboard: false,
     allowMouse: false,
     allowHerdr: true,
+    allowScreenshots: true,
+    allowClipboard: true,
     allowLocalUrls: false,
     logTranscripts: false,
   };
@@ -251,6 +253,8 @@ export function loadConfig() {
       allowKeyboard: parsed.allowKeyboard === true,
       allowMouse: parsed.allowMouse === true,
       allowHerdr: typeof parsed.allowHerdr === "boolean" ? parsed.allowHerdr : defaults.allowHerdr,
+      allowScreenshots: typeof parsed.allowScreenshots === "boolean" ? parsed.allowScreenshots : defaults.allowScreenshots,
+      allowClipboard: typeof parsed.allowClipboard === "boolean" ? parsed.allowClipboard : defaults.allowClipboard,
       allowLocalUrls: parsed.allowLocalUrls === true,
       logTranscripts: parsed.logTranscripts === true,
     };
@@ -1290,7 +1294,7 @@ export function getToolDeclarations(cfg = loadConfig()) {
         required: ["url"],
       },
     },
-    ...(cfg.allowMouse
+    ...(cfg.allowMouse && cfg.allowScreenshots
       ? [
           {
             name: "mouse",
@@ -1312,7 +1316,10 @@ export function getToolDeclarations(cfg = loadConfig()) {
           },
         ]
       : []),
-    {
+  );
+
+  if (cfg.allowScreenshots) {
+    tools.push({
       name: "take_screenshot",
       description:
         "Capture one monitor so you can inspect it. Returns every monitor with its physical position; if the user names a monitor by position or brand and you are unsure of its name, call once without 'monitor', read the list, then call again with the right name.",
@@ -1320,8 +1327,11 @@ export function getToolDeclarations(cfg = loadConfig()) {
         type: "OBJECT",
         properties: { monitor: { type: "STRING", description: "Monitor name such as eDP-1 or DVI-I-1. Defaults to the focused one." } },
       },
-    },
-    {
+    });
+  }
+
+  if (cfg.allowClipboard) {
+    tools.push({
       name: "clipboard",
       description: "Read from or write text to the Wayland clipboard.",
       parameters: {
@@ -1332,8 +1342,8 @@ export function getToolDeclarations(cfg = loadConfig()) {
         },
         required: ["action"],
       },
-    },
-  );
+    });
+  }
 
   if (cfg.allowKeyboard) {
     tools.push(
@@ -2015,6 +2025,7 @@ export async function executeTool(name, args, ctx = {}) {
 
     case "mouse": {
       if (!cfg.allowMouse) return { ok: false, error: "Mouse control is off (allowMouse in the config)." };
+      if (!cfg.allowScreenshots) return { ok: false, error: "Mouse control requires screenshots (allowScreenshots in the config)." };
       const action = String(args.action || "").toLowerCase();
       const mons = await runCmd("hyprctl", ["monitors", "-j"], { timeout: 3000 });
       let list = [];
@@ -2056,6 +2067,7 @@ export async function executeTool(name, args, ctx = {}) {
     }
 
     case "take_screenshot": {
+      if (!cfg.allowScreenshots) return { ok: false, error: "take_screenshot is disabled in config.json (set allowScreenshots: true to enable)." };
       let outputName = null;
       let monitors = [];
       const mons = await runCmd("hyprctl", ["monitors", "-j"], { timeout: 3000 });
@@ -2137,6 +2149,7 @@ export async function executeTool(name, args, ctx = {}) {
     }
 
     case "clipboard": {
+      if (!cfg.allowClipboard) return { ok: false, error: "clipboard is disabled in config.json (set allowClipboard: true to enable)." };
       const action = String(args.action || "read").toLowerCase();
       if (action === "write") {
         const text = typeof args.text === "string" ? args.text.slice(0, 16384) : "";
@@ -2769,7 +2782,7 @@ const CONFIG_SETTERS = {
     }
   },
 };
-for (const flag of ["allowShell", "allowWorker", "allowKeyboard", "allowMouse", "allowHerdr", "allowLocalUrls", "logTranscripts"]) {
+for (const flag of ["allowShell", "allowWorker", "allowKeyboard", "allowMouse", "allowHerdr", "allowScreenshots", "allowClipboard", "allowLocalUrls", "logTranscripts"]) {
   CONFIG_SETTERS[flag] = (v) => (v === "true" ? true : v === "false" ? false : undefined);
 }
 
@@ -2800,6 +2813,10 @@ export function configCommand(args) {
   data[name] = parsed;
   writePrivateFile(CONFIG_FILE, `${JSON.stringify(data, null, 2)}\n`);
   console.log(`${name} = ${JSON.stringify(parsed)} (${CONFIG_FILE})`);
+  const effective = loadConfig();
+  if (effective.allowMouse && !effective.allowScreenshots) {
+    console.error("Warning: mouse control requires allowScreenshots: true and is currently inactive.");
+  }
   return 0;
 }
 
@@ -2817,8 +2834,13 @@ export function doctorCommand() {
   console.log(key ? "API key: found" : `API key: missing (run: node ${SELF_PATH} set-key)`);
   if (!key) missing++;
   const cfg = loadConfig();
-  const on = ["allowShell", "allowWorker", "allowKeyboard", "allowMouse", "allowHerdr"].filter((k) => cfg[k]);
-  console.log(`Enabled tools: ${on.length ? on.join(", ") : "none of the opt-in tools"}`);
+  const on = ["allowShell", "allowWorker", "allowKeyboard", "allowMouse", "allowHerdr", "allowScreenshots", "allowClipboard"].filter((k) =>
+    k === "allowMouse" ? cfg.allowMouse && cfg.allowScreenshots : cfg[k]
+  );
+  console.log(`Enabled tools: ${on.length ? on.join(", ") : "none"}`);
+  if (cfg.allowMouse && !cfg.allowScreenshots) {
+    console.log("Note: allowMouse is true, but mouse control is inactive while allowScreenshots is false.");
+  }
   return missing ? 1 : 0;
 }
 
