@@ -125,6 +125,22 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
   assert.equal((await executeTool("control_music", { action: "--exec" }, { cfg: safeCfg })).ok, false);
   assert.equal((await executeTool("control_music", { action: "play", query: "http://127.0.0.1:9000/a.mp3" }, { cfg: safeCfg })).ok, false);
   assert.equal((await executeTool("control_herdr", { action: "launch", agent: "shell" }, { cfg: safeCfg })).ok, false);
+  const noScreenCfg = { ...safeCfg, allowScreenshots: false, allowClipboard: false };
+  const shotBlocked = await executeTool("take_screenshot", {}, { cfg: noScreenCfg });
+  assert.equal(shotBlocked.ok, false);
+  assert.match(shotBlocked.error, /allowScreenshots/);
+  const clipReadBlocked = await executeTool("clipboard", { action: "read" }, { cfg: noScreenCfg });
+  assert.equal(clipReadBlocked.ok, false);
+  assert.match(clipReadBlocked.error, /allowClipboard/);
+  const clipWriteBlocked = await executeTool("clipboard", { action: "write", text: "secret" }, { cfg: noScreenCfg });
+  assert.equal(clipWriteBlocked.ok, false);
+  assert.match(clipWriteBlocked.error, /allowClipboard/);
+  const mouseNoScreenCfg = { ...noScreenCfg, allowMouse: true };
+  for (const action of ["click", "move"]) {
+    const mouseBlocked = await executeTool("mouse", { action, monitor: "eDP-1", x: 500, y: 500 }, { cfg: mouseNoScreenCfg });
+    assert.equal(mouseBlocked.ok, false);
+    assert.match(mouseBlocked.error, /allowScreenshots/);
+  }
   console.log("PASS tool_security_guards");
 }
 
@@ -167,10 +183,14 @@ assert not m.is_safe_http_url("file:///etc/passwd")`,
 
 // 7. Declarations & i18n
 {
-  const cfg = { ...loadConfig(), allowShell: false, allowWorker: false, allowKeyboard: false, allowHerdr: true };
+  const cfg = { ...loadConfig(), allowShell: false, allowWorker: false, allowKeyboard: false, allowHerdr: true, allowScreenshots: true, allowClipboard: true };
   const names = new Set(getToolDeclarations(cfg).map((t) => t.name));
-  assert.ok(names.has("control_herdr") && names.has("control_music") && names.has("switch_workspace"));
+  assert.ok(names.has("control_herdr") && names.has("control_music") && names.has("switch_workspace") && names.has("take_screenshot") && names.has("clipboard"));
   assert.ok(!names.has("run_shell") && !names.has("run_agent_task") && !names.has("type_text"));
+  const restricted = new Set(getToolDeclarations({ ...cfg, allowMouse: true, allowScreenshots: false, allowClipboard: false }).map((t) => t.name));
+  assert.ok(!restricted.has("take_screenshot") && !restricted.has("clipboard") && !restricted.has("mouse"));
+  const mouseWithScreen = new Set(getToolDeclarations({ ...cfg, allowMouse: true, allowScreenshots: true }).map((t) => t.name));
+  assert.ok(mouseWithScreen.has("mouse") && mouseWithScreen.has("take_screenshot"));
   assert.ok(buildSystemInstruction({ ...cfg, language: "es" }).includes("SIEMPRE en español"));
   assert.ok(buildSystemInstruction({ ...cfg, language: "en" }).includes("natural, clear English"));
   console.log("PASS declarations_and_i18n", { safeDefaultTools: names.size });
@@ -239,20 +259,52 @@ assert not m.is_safe_http_url("file:///etc/passwd")`,
     assert.equal(readFileSync(keyFile, "utf8"), "AIzaSyExample_Key-1234567890\n");
 
     run(["config", "allowShell", "true"]);
+    run(["config", "allowScreenshots", "false"]);
+    run(["config", "allowClipboard", "false"]);
     run(["config", "language", "es"]);
     assert.throws(() => run(["config", "allowShell", "yes"]));
+    assert.throws(() => run(["config", "allowScreenshots", "no"]));
+    assert.throws(() => run(["config", "allowClipboard", "0"]));
     assert.throws(() => run(["config", "unknownKey", "1"]));
     const cfgFile = join(xdg, "omarchy-gemini-voice", "config.json");
-    assert.deepEqual(JSON.parse(readFileSync(cfgFile, "utf8")), { allowShell: true, language: "es" });
+    assert.deepEqual(JSON.parse(readFileSync(cfgFile, "utf8")), {
+      allowShell: true,
+      allowScreenshots: false,
+      allowClipboard: false,
+      language: "es",
+    });
     assert.equal(statSync(cfgFile).mode & 0o777, 0o600);
     const shown = JSON.parse(run(["config"]));
     assert.equal(shown.allowShell, true);
+    assert.equal(shown.allowScreenshots, false);
+    assert.equal(shown.allowClipboard, false);
     assert.equal(shown.language, "es");
     assert.equal(shown.allowMouse, false);
     // doctor exits 1 when a required dependency is missing (e.g. CI without PipeWire)
     const doctor = spawnSync("node", [engine, "doctor"], { env, encoding: "utf8" });
     assert.ok([0, 1].includes(doctor.status));
     assert.match(doctor.stdout, /API key: found/);
+
+    // Warning when allowMouse is enabled without allowScreenshots (both orders)
+    const mouseWarn = spawnSync("node", [engine, "config", "allowMouse", "true"], { env, encoding: "utf8" });
+    assert.equal(mouseWarn.status, 0);
+    assert.match(mouseWarn.stderr, /allowScreenshots/);
+    const doctorMouseNoScreen = spawnSync("node", [engine, "doctor"], { env, encoding: "utf8" });
+    assert.ok([0, 1].includes(doctorMouseNoScreen.status));
+    assert.doesNotMatch(doctorMouseNoScreen.stdout, /Enabled tools:[^\n]*allowMouse/);
+    assert.match(doctorMouseNoScreen.stdout, /Note:.*allowMouse.*allowScreenshots/);
+    run(["config", "allowScreenshots", "true"]);
+    const screenWarn = spawnSync("node", [engine, "config", "allowScreenshots", "false"], { env, encoding: "utf8" });
+    assert.equal(screenWarn.status, 0);
+    assert.match(screenWarn.stderr, /allowScreenshots/);
+
+    // doctor empty fallback when all tool flags are false
+    run(["config", "allowShell", "false"]);
+    run(["config", "allowMouse", "false"]);
+    run(["config", "allowHerdr", "false"]);
+    const doctorNone = spawnSync("node", [engine, "doctor"], { env, encoding: "utf8" });
+    assert.ok([0, 1].includes(doctorNone.status));
+    assert.match(doctorNone.stdout, /Enabled tools: none\n/);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

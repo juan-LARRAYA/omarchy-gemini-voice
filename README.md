@@ -70,13 +70,14 @@ The plugin has no installer and never edits your Hyprland or shell configuration
 
    Without it, click the bar icon to start and stop.
 
-4. Optional settings and opt-in tools (all off by default except Herdr):
+4. Optional settings and tools (opt-in tools off by default; Herdr, screenshots and clipboard on by default):
 
    ```bash
    ENGINE=~/.config/omarchy/plugins/juanlarraya.gemini-voice/bin/omarchy-gemini-voice.mjs
    node $ENGINE config language es
-   node $ENGINE config allowShell true      # also: allowWorker, allowKeyboard, allowMouse
-   node $ENGINE config                      # print the effective configuration
+   node $ENGINE config allowShell true         # also: allowWorker, allowKeyboard, allowMouse
+   node $ENGINE config allowScreenshots false  # also: allowClipboard, allowHerdr (disabling screenshots also disables mouse)
+   node $ENGINE config                         # print the effective configuration
    ```
 
 ### Dependencies
@@ -106,6 +107,8 @@ rm -rf ~/.config/omarchy-gemini-voice
   "model": "models/gemini-4-live",
   "defaultAgent": "agy",
   "allowHerdr": true,
+  "allowScreenshots": true,
+  "allowClipboard": true,
   "allowShell": false,
   "allowWorker": false,
   "allowKeyboard": false,
@@ -131,7 +134,7 @@ rm -rf ~/.config/omarchy-gemini-voice
 
 ## Privacy & Security
 
-- **Cloud streaming:** while active, live microphone audio (16 kHz PCM) and on-demand screenshots (`take_screenshot`) are streamed over TLS (`wss://`) to Google's Gemini Live API (`generativelanguage.googleapis.com`). Transcripts are cleared from runtime state on stop and are not written to log files unless `logTranscripts: true` is explicitly set.
+- **Cloud streaming:** while active, live microphone audio (16 kHz PCM) and on-demand screenshots (`take_screenshot`) are streamed over TLS (`wss://`) to Google's Gemini Live API (`generativelanguage.googleapis.com`). Set `allowScreenshots: false` or `allowClipboard: false` in `config.json` (or via `config`) to disable screenshots or clipboard access completely (disabling `allowScreenshots` also disables mouse control). Transcripts are cleared from runtime state on stop and are not written to log files unless `logTranscripts: true` is explicitly set.
 - **Credential isolation:** API keys are stored locally (`0600`), removed from child process environments (`safeChildEnv`), and redacted from logs and uncaught error handlers.
 - **Safe defaults & containment:** `launch_app` only launches installed GUI desktop applications (never CLI interpreters or arbitrary arguments). `allowShell`, `allowKeyboard`, and `allowWorker` are disabled by default; when `allowWorker` is enabled, Codex runs sandboxed (`--full-auto`) unless `workerUnsafeBypassSandbox: true` is explicitly configured. Note that `control_herdr` can interact with open coding agents in Herdr.
 - **Injection & SSRF defenses:** strict validation on Hyprland hex addresses, Herdr IDs, theme names, `yt-dlp` arguments (`--`), and public-only `http(s)` URLs (blocking `file://`, `javascript:`, loopback, and private/link-local IPs). All tool outputs are wrapped with per-call random nonces as untrusted data.
